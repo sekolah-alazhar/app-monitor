@@ -1,0 +1,24 @@
+# binary
+/app-monitor
+/app-monitor.exe
+
+# hasil build
+/dist/
+
+# data lokal
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# konfigurasi & rahasia
+.env
+*.env
+!*.env.example
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
