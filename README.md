@@ -106,16 +106,17 @@ berarti detik (`30` = 30 detik).
 
 ```bash
 # 1. unduh binary dari GitHub Release
-curl -L -o app-monitor \
+curl -fL -o app-monitor-linux-amd64 \
   https://github.com/sekolah-alazhar/app-monitor/releases/latest/download/app-monitor-linux-amd64
-chmod +x app-monitor
+curl -fL -O \
+  https://github.com/sekolah-alazhar/app-monitor/releases/latest/download/SHA256SUMS
 
 # 2. verifikasi checksum (opsional tapi disarankan)
-curl -L -O https://github.com/sekolah-alazhar/app-monitor/releases/latest/download/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
 
-# 3. jalankan di foreground untuk uji
-./app-monitor
+# 3. pasang / jalankan
+chmod +x app-monitor-linux-amd64
+./app-monitor-linux-amd64
 # → server siap url=http://127.0.0.1:8087
 
 # 4. buka http://127.0.0.1:8087
