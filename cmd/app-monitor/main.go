@@ -183,16 +183,19 @@ func newLogger(level string) *slog.Logger {
 // ---- middleware ----
 
 // requestLogger mencatat ringkasan permintaan tanpa query string sensitif.
+// Path diambil SEBELUM handler berjalan, karena handler static menulis ulang
+// URL (membuang prefix /static) dan itu akan mengaburkan log.
 func requestLogger(log *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
+		path := c.Request.URL.Path
 		c.Next()
-		if c.Request.URL.Path == "/healthz" {
+		if path == "/healthz" {
 			return
 		}
 		log.Info("http",
 			"method", c.Request.Method,
-			"path", c.Request.URL.Path,
+			"path", path,
 			"status", c.Writer.Status(),
 			"dur_ms", time.Since(start).Milliseconds(),
 			"ip", c.ClientIP(),
