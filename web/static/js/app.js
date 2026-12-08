@@ -302,14 +302,9 @@
           if (c) c.update("none");
         });
 
-        var last = rows[rows.length - 1];
-        render({
-          cpu_usage: last.cpu,
-          ram_usage: last.ram,
-          disk_usage: last.disk,
-          rx_speed: last.rx,
-          tx_speed: last.tx
-        });
+        // JANGAN memanggil render() di sini. Riwayat hanya berisi cpu/ram/disk/
+        // rx/tx; memanggil render dengan objek parsial akan menimpa nilai
+        // lengkap (core, total RAM, uptime) dengan "—".
       })
       .catch(function () { /* riwayat opsional */ });
   }
@@ -356,7 +351,7 @@
       reconnectDelay = 1000;
       setStatus("online");
       var l = $("live-url");
-      if (l) l.textContent = wsURL().replace(/^wss?:/, "ws:");
+      if (l) l.textContent = wsURL();
       // Ambil snapshot terbaru saat tersambung (mis. setelah server restart).
       loadSummary().then(loadHistory);
     };

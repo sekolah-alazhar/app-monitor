@@ -1,5 +1,5 @@
 BINARY  := app-monitor
-VERSION ?= v2.0.1
+VERSION ?= v2.0.2
 DIST    := dist
 LDFLAGS := -s -w -X main.version=$(VERSION)
 

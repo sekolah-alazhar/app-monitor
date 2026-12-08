@@ -128,7 +128,7 @@ Database dibuat otomatis di `./data/monitor.db`.
 
 ```bash
 curl -s http://127.0.0.1:8087/healthz
-# {"status":"ok","version":"v2.0.1"}
+# {"status":"ok","version":"v2.0.2"}
 
 curl -s http://127.0.0.1:8087/api/summary | head -c 200
 ```
@@ -342,7 +342,7 @@ make release    # linux amd64/arm64 + windows amd64 + SHA256SUMS di dist/
 Build manual:
 
 ```bash
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=v2.0.1" \
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=v2.0.2" \
   -o app-monitor ./cmd/app-monitor
 ```
 
