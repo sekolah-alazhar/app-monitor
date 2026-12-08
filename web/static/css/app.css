@@ -200,8 +200,8 @@ h2 { font-size: 13.5px; }
 .info-note { font-size: 11px; color: var(--fg-subtle); }
 
 /* ---------- chart ---------- */
-.chart-box { position: relative; height: 232px; }
-.chart-box.tall { height: 262px; }
+.chart-box { position: relative; height: 272px; padding-bottom: 4px; }
+.chart-box.tall { height: 306px; }
 .chart-box canvas { width: 100% !important; height: 100% !important; }
 
 /* ---------- footer ---------- */

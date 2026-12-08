@@ -69,6 +69,9 @@
       maintainAspectRatio: false,
       animation: { duration: 260 },
       interaction: { mode: "index", intersect: false },
+      // Ruang bawah WAJIB >= tinggi label waktu (Chart.js butuh ~36 px untuk
+      // padding 12 + font 10 + line-height). Tanpa ini label terpotong.
+      layout: { padding: { top: 8, right: 10, bottom: 46, left: 2 } },
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -91,7 +94,14 @@
         x: {
           grid: { color: "rgba(27,39,64,.6)", drawTicks: false },
           border: { display: false },
-          ticks: { color: "#6b7f9f", font: { size: 10 }, maxTicksLimit: 8, maxRotation: 0 }
+          ticks: {
+            color: "#6b7f9f",
+            font: { size: 10 },
+            maxTicksLimit: 7,
+            maxRotation: 0,
+            padding: 12,        // jarak label waktu ke garis chart
+            align: "center"
+          }
         },
         y: {
           beginAtZero: true,
@@ -101,6 +111,7 @@
             color: "#6b7f9f",
             font: { size: 10 },
             maxTicksLimit: 5,
+            padding: 10,        // jarak angka ke sumbu
             callback: function (v) { return unit === "%" ? v + "%" : v; }
           }
         }
