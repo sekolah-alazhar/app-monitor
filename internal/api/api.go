@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"pudin.eu.org/app-monitor/internal/auth"
 	"pudin.eu.org/app-monitor/internal/models"
 	"pudin.eu.org/app-monitor/internal/websocket"
 )
@@ -19,6 +20,7 @@ func marshal(v any) ([]byte, error) { return json.Marshal(v) }
 type Handlers struct {
 	DB       *sql.DB
 	Hub      *websocket.Hub
+	Auth     *auth.Service
 	Log      *slog.Logger
 	Version  string
 	Started  time.Time

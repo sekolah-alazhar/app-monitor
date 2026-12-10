@@ -347,6 +347,19 @@
     return proto + "//" + location.host + "/ws";
   }
 
+  // Sesi habis: cek sekali lalu arahkan ke halaman login.
+  var checking = false;
+  function redirectIfLoggedOut() {
+    if (checking) return;
+    checking = true;
+    fetch("/api/summary", { credentials: "same-origin" })
+      .then(function (r) {
+        if (r.status === 401) { location.href = "/login"; return; }
+        checking = false;
+      })
+      .catch(function () { checking = false; });
+  }
+
   function connect() {
     clearTimeout(wsTimer);
     setStatus("wait");
@@ -377,6 +390,7 @@
 
     ws.onclose = function () {
       setStatus("off");
+      redirectIfLoggedOut();
       scheduleReconnect();
     };
 

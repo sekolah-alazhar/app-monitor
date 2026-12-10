@@ -18,6 +18,7 @@ type Config struct {
 	CleanupInterval time.Duration
 	DiskPath        string
 	LogLevel        string
+	AdminUser       string
 	Version         string
 }
 
@@ -31,6 +32,7 @@ func Load() (*Config, error) {
 		CleanupInterval: envDur("APP_CLEANUP_INTERVAL", time.Hour),
 		DiskPath:        envStr("APP_DISK_PATH", defaultDiskPath()),
 		LogLevel:        strings.ToLower(envStr("APP_LOG_LEVEL", "info")),
+		AdminUser:       envStr("APP_ADMIN_USER", "admin"),
 		Version:         "dev",
 	}
 

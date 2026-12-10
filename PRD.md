@@ -27,11 +27,17 @@ pengguna. Fokusnya: **satu binary, tanpa CDN, aman secara default, dan berhenti 
 
 ### Keputusan produk penting
 
-> **Aplikasi ini tidak memakai login.** Permintaan eksplisit pemilik produk.
-> Karena itu keamanan dialihkan ke lapisan jaringan dan proses:
-> default hanya mendengarkan `127.0.0.1`, header keamanan ketat, WebSocket hanya
-> menerima origin yang sama, dan dokumentasi mewajibkan reverse proxy TLS untuk akses
-> publik. Alternatif Basic Auth di nginx disediakan di README bagi yang memerlukannya.
+> **Aplikasi ini memakai login sejak v2.1.0.** Akun disimpan di SQLite
+> (`users`), password di-hash bcrypt cost 12, sesi disimpan sebagai SHA-256
+> dengan masa berlaku 12 jam. Saat pertama dijalankan, sistem membuat akun
+> **admin** dengan password acak yang ditulis ke `admin-password.txt`
+> (mode 0600) di samping database, dan **wajib diganti saat login pertama**.
+> Semua halaman dan API (kecuali `/login`, `/static`, `/healthz`) menolak
+> akses tanpa sesi valid; WebSocket juga menolak tanpa sesi.
+>
+> Kebijakan password: minimal 12 karakter, harus memuat huruf besar, huruf
+> kecil, dan angka. Ganti password mencabut seluruh sesi lama.
+> Pemulihan: `app-monitor --reset-admin`.
 
 ---
 
@@ -93,15 +99,19 @@ tersimpan, dan status WebSocket.
 4. Pembersihan otomatis + retensi.
 5. Penanganan error eksplisit, graceful shutdown, timeout server.
 6. Header keamanan, CSP ketat, validasi origin WebSocket.
-7. UI ditulis ulang tanpa Tailwind (CSS sendiri), Chart.js di-vendor.
-8. `--version`, `--print-config`, `--print-systemd`, `--print-nginx`.
-9. Rilis lintas platform: Linux amd64/arm64, Windows amd64.
-10. `README.md` berisi kisi-kisi pemasangan lengkap di server lain.
-11. `systemd` unit + contoh vhost nginx.
+7. **Autentikasi: login sesi, admin default otomatis, wajib ganti password,
+   rate limit login, lockout, reset via CLI.**
+8. UI ditulis ulang tanpa Tailwind (CSS sendiri), Chart.js di-vendor.
+9. `--version`, `--print-config`, `--print-systemd`, `--print-nginx`,
+   `--reset-admin`.
+10. Rilis lintas platform: Linux amd64/arm64, Windows amd64.
+11. `README.md` berisi kisi-kisi pemasangan lengkap di server lain.
+12. `systemd` unit + contoh vhost nginx.
 
 ### 5.2 Di luar cakupan
 
-- Login (keputusan produk).
+- Multi-user dengan peran/RBAC (hanya satu peran: admin).
+- Pendaftaran mandiri (akun dibuat oleh admin lewat CLI/database).
 - Dukungan macOS (bisa dikompilasi, tidak dirilis).
 - Grafik lebih dari 24 jam (retensi default).
 
@@ -174,13 +184,18 @@ dengan nama metrik, dan field `degraded: true` dikirim ke klien.
 
 | Method | Path | Fungsi |
 |---|---|---|
-| GET | `/` | Dashboard (HTML dari embed) |
-| GET | `/static/*` | Aset (embed, `Cache-Control: public, max-age=86400`, kecuali HTML) |
-| GET | `/api/summary` | Snapshot terakhir (cache in-memory, ≤ interval) |
-| GET | `/api/history?minutes=60&limit=720` | Riwayat urut **naik** (lama → baru) |
-| GET | `/api/info` | Hostname, OS, kernel, arch, versi, waktu mulai, retensi |
-| GET | `/healthz` | `{"status":"ok"}` tanpa menyentuh DB |
-| GET | `/ws` | WebSocket snapshot tiap interval |
+| GET | `/` | Dashboard (HTML dari embed) — **butuh sesi** |
+| GET | `/login` | Formulir masuk |
+| POST | `/login` | Verifikasi kredensial → cookie sesi |
+| POST | `/logout` | Cabut sesi |
+| GET | `/password` | Formulir ganti password (**wajib** pada login pertama) |
+| POST | `/password` | Ganti password → cabut semua sesi |
+| GET | `/static/*` | Aset (embed, cache 7 hari, `?v=<versi>`), publik |
+| GET | `/api/summary` | Snapshot terakhir (cache) — **butuh sesi** |
+| GET | `/api/history?minutes=60&limit=360` | Riwayat urut naik — **butuh sesi** |
+| GET | `/api/info` | Identitas mesin & status — **butuh sesi** |
+| GET | `/healthz` | `{"status":"ok"}` — publik, tidak menyentuh DB |
+| GET | `/ws` | WebSocket snapshot — **butuh sesi + origin sama** |
 
 **`/api/history`** — parameter `minutes` (default 60, maks 1440) dan `limit`
 (default 360, maks 5000). Selalu `ORDER BY created_at ASC` agar grafik tidak terbalik.
@@ -217,6 +232,7 @@ Mempertahankan tampilan gelap yang sudah ada, dengan perbaikan:
 | `APP_DISK_PATH` | `/` | Mount point yang dipantau |
 | `APP_CLEANUP_INTERVAL` | `1h` | Interval pembersihan |
 | `APP_LOG_LEVEL` | `info` | `debug`/`info`/`warn`/`error` |
+| `APP_ADMIN_USER` | `admin` | Username akun yang dibuat otomatis saat pertama jalan |
 
 Windows: `APP_DISK_PATH=C:\`.
 
@@ -224,21 +240,27 @@ Windows: `APP_DISK_PATH=C:\`.
 
 ## 8. Non-Fungsional
 
-### 8.1 Keamanan (tanpa login)
+### 8.1 Keamanan (dengan login)
 
 | Kontrol | Implementasi |
 |---|---|
 | Bind default | `127.0.0.1` — tidak terekspos jaringan |
+| Autentikasi | Sesi cookie `HttpOnly` + `SameSite=Lax`, token 256-bit, disimpan sebagai SHA-256 |
+| Password | bcrypt cost 12; kebijakan min 12 karakter + besar/kecil/angka |
+| Sesi | Berlaku 12 jam; ganti password mencabut semua sesi; sesi kedaluwarsa dibersihkan tiap jam |
+| Login | Rate limit 10 percobaan / 5 menit per IP + lockout 5 gagal / 15 menit per akun |
+| Anti-enumerasi | Pesan seragam + hash dummy saat username tidak ada |
+| Wajib ganti | Akun baru (seed/reset) tidak bisa memakai dashboard sebelum password diganti |
 | Origin WS | Wajib sama-host; selain itu `403` |
 | CSP | `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'` |
 | Header lain | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` minimal, HSTS bila TLS |
 | Body limit | 64 KB pada endpoint API |
-| Timeout | Read 10s, Write 20s, Idle 60s, ReadHeader 5s |
+| Timeout | Read 10s, Write 30s, Idle 60s, ReadHeader 5s |
 | Tanpa CDN | Semua aset lokal → tidak ada permintaan pihak ketiga |
-| Log | Tidak mencatat query string sensitif; tidak ada kredensial |
+| Log | Tidak mencatat password/token; hanya username, IP, hasil login |
 
-**Peringatan documented:** karena tanpa login, akses publik wajib melalui reverse proxy
-TLS + (opsional) Basic Auth. README memuat konfigurasinya.
+**Catatan:** aplikasi sudah memakai login, jadi reverse proxy TLS tidak lagi menjadi
+satu-satunya kontrol. Tetap disarankan HTTPS agar cookie tidak dikirim polos.
 
 ### 8.2 Performa
 
@@ -293,6 +315,28 @@ CREATE TABLE IF NOT EXISTS monitor_logs (
   tx_speed    REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_monitor_logs_created_at ON monitor_logs(created_at);
+
+CREATE TABLE IF NOT EXISTS users (
+  id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+  username             TEXT NOT NULL UNIQUE,
+  password_hash        TEXT NOT NULL,
+  must_change_password INTEGER NOT NULL DEFAULT 1,
+  failed_count         INTEGER NOT NULL DEFAULT 0,
+  locked_until         TEXT NOT NULL DEFAULT '',
+  last_login_at        TEXT NOT NULL DEFAULT '',
+  created_at           TEXT NOT NULL,
+  updated_at           TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  ip         TEXT NOT NULL DEFAULT '',
+  user_agent TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
 ```
 
 Retensi: `DELETE FROM monitor_logs WHERE created_at < datetime('now', ?)`.
@@ -345,6 +389,11 @@ Retensi: `DELETE FROM monitor_logs WHERE created_at < datetime('now', ?)`.
 | 10 | Lintas platform | binary Windows jalan di PowerShell, Linux di systemd |
 | 11 | `--print-systemd`, `--print-nginx`, `--print-config` | mencetak template valid |
 | 12 | `go vet` & `go test` | lulus |
+| 13 | Login wajib | akses `/` tanpa sesi → redirect `/login`; `/api/*` → `401` |
+| 14 | Admin default otomatis | DB kosong → akun `admin` dibuat + `admin-password.txt` (0600) |
+| 15 | Wajib ganti password | login pertama → redirect `/password`; dashboard tetap terblokir |
+| 16 | Ganti password mencabut sesi | cookie lama → `401`; password lama ditolak |
+| 17 | Reset admin | `--reset-admin` menghasilkan password baru + file diperbarui |
 
 ---
 

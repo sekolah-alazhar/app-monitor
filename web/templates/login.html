@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>Masuk — Aplikasi Monitor Pro</title>
+<link rel="stylesheet" href="/static/css/app.css?v=__ASSET_VERSION__">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ctext y='19' font-size='19'%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+
+<div class="auth">
+  <section class="auth-visual">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 17l5-6 4 4 3-3 6 6"/><circle cx="6" cy="6" r="2"/>
+        </svg>
+      </span>
+      <div>
+        <strong>Aplikasi Monitor Pro</strong>
+        <small>Realtime Server Monitoring</small>
+      </div>
+    </div>
+
+    <div class="auth-hero">
+      <h2>Setiap detik server Anda<br>terekam di satu layar.</h2>
+      <p>CPU, memori, disk, dan jaringan dipantau terus-menerus dengan riwayat
+         tersimpan lokal. Data tidak keluar dari server ini.</p>
+    </div>
+
+    <div class="auth-points">
+      <span>Satu binary</span>
+      <span>SQLite lokal</span>
+      <span>WebSocket realtime</span>
+    </div>
+  </section>
+
+  <section class="auth-panel">
+    <div class="auth-card">
+      <h1>Masuk</h1>
+      <p class="sub">Gunakan akun yang diberikan administrator.</p>
+
+      __ERROR__
+
+      <form method="post" action="/login" class="auth-form" autocomplete="on">
+        <label class="field">
+          <span class="label">Username</span>
+          <input class="input" type="text" name="username" id="username"
+                 value="__USERNAME__" autocomplete="username" required autofocus>
+        </label>
+
+        <label class="field">
+          <span class="label">Password</span>
+          <input class="input" type="password" name="password" id="password"
+                 autocomplete="current-password" required>
+        </label>
+
+        <button class="btn auth-submit" type="submit">Masuk</button>
+      </form>
+
+      <p class="auth-note">
+        Lupa password? Jalankan <code>app-monitor --reset-admin</code> di server.
+      </p>
+    </div>
+  </section>
+</div>
+
+</body>
+</html>

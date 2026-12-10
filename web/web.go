@@ -21,17 +21,97 @@ const versionToken = "__ASSET_VERSION__"
 // Token versi diganti agar aset tidak tersangkut cache saat binary diperbarui.
 func Index(version string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		raw, err := content.ReadFile("templates/index.html")
+		html, err := render("templates/index.html", version, nil)
 		if err != nil {
 			c.String(http.StatusInternalServerError, "template tidak ditemukan")
 			return
 		}
-		html := strings.ReplaceAll(string(raw), versionToken, version)
-
-		// HTML tidak di-cache agar binary baru langsung terpakai.
 		c.Header("Cache-Control", "no-cache, must-revalidate")
-		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
+		c.Data(http.StatusOK, "text/html; charset=utf-8", html)
 	}
+}
+
+// LoginPage menampilkan formulir masuk. errMsg & username disisipkan ke template.
+func LoginPage(version, username, errMsg string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		html, err := render("templates/login.html", version, map[string]string{
+			"__ERROR__":    alertBox(errMsg),
+			"__USERNAME__": htmlEscape(username),
+		})
+		if err != nil {
+			c.String(http.StatusInternalServerError, "template tidak ditemukan")
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", html)
+	}
+}
+
+// PasswordPage menampilkan formulir wajib ganti password.
+func PasswordPage(version, username, errMsg string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		html, err := render("templates/password.html", version, map[string]string{
+			"__ERROR__":    alertBox(errMsg),
+			"__USERNAME__": htmlEscape(username),
+		})
+		if err != nil {
+			c.String(http.StatusInternalServerError, "template tidak ditemukan")
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", html)
+	}
+}
+
+// LoginHTML merender halaman login menjadi bytes (dipakai paket api).
+func LoginHTML(version, username, errMsg string) []byte {
+	b, _ := render("templates/login.html", version, map[string]string{
+		"__ERROR__":    alertBox(errMsg),
+		"__USERNAME__": htmlEscape(username),
+	})
+	return b
+}
+
+// PasswordHTML merender halaman ganti password.
+func PasswordHTML(version, username, errMsg string) []byte {
+	b, _ := render("templates/password.html", version, map[string]string{
+		"__ERROR__":    alertBox(errMsg),
+		"__USERNAME__": htmlEscape(username),
+	})
+	return b
+}
+
+// render membaca template dari embed lalu mengganti penanda.
+func render(name, version string, extra map[string]string) ([]byte, error) {
+	raw, err := content.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	s := strings.ReplaceAll(string(raw), versionToken, version)
+	for k, v := range extra {
+		s = strings.ReplaceAll(s, k, v)
+	}
+	return []byte(s), nil
+}
+
+// alertBox membuat kotak error; kosong bila tidak ada pesan.
+func alertBox(msg string) string {
+	if msg == "" {
+		return ""
+	}
+	return `<div class="alert alert-err" role="alert">` + htmlEscape(msg) + `</div>`
+}
+
+// htmlEscape meng-escape lima karakter berbahaya.
+func htmlEscape(s string) string {
+	r := strings.NewReplacer(
+		"&", "&amp;",
+		"<", "&lt;",
+		">", "&gt;",
+		`"`, "&quot;",
+		"'", "&#39;",
+	)
+	return r.Replace(s)
 }
 
 // Static mengembalikan handler aset dengan cache panjang untuk berkas statis.

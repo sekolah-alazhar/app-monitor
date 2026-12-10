@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -17,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"pudin.eu.org/app-monitor/internal/api"
+	"pudin.eu.org/app-monitor/internal/auth"
 	"pudin.eu.org/app-monitor/internal/collector"
 	"pudin.eu.org/app-monitor/internal/config"
 	"pudin.eu.org/app-monitor/internal/database"
@@ -35,6 +37,7 @@ func main() {
 		printCfg     = flag.Bool("print-config", false, "cetak contoh konfigurasi")
 		printService = flag.Bool("print-systemd", false, "cetak unit systemd")
 		printNginx   = flag.Bool("print-nginx", false, "cetak contoh vhost nginx")
+		resetAdmin   = flag.Bool("reset-admin", false, "reset password admin ke nilai acak baru")
 	)
 	flag.Parse()
 
@@ -78,6 +81,42 @@ func main() {
 		log.Error("gagal migrasi database", "err", err)
 		os.Exit(1)
 	}
+	if err := database.MigrateAuth(db); err != nil {
+		log.Error("gagal migrasi tabel pengguna", "err", err)
+		os.Exit(1)
+	}
+
+	authSvc := auth.New(db)
+
+	// --reset-admin: pulihkan akses bila password admin hilang.
+	if *resetAdmin {
+		pw, err := authSvc.ResetAdmin(cfg.AdminUser)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gagal reset admin: %v\n", err)
+			os.Exit(1)
+		}
+		path, err := writeAdminPassword(cfg, pw)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "password baru: %s\n(file gagal ditulis: %v)\n", pw, err)
+			os.Exit(0)
+		}
+		fmt.Printf("Password admin baru: %s\nDisimpan di: %s\n", pw, path)
+		return
+	}
+
+	// Seed admin default hanya bila belum ada akun sama sekali.
+	if pw, created, err := authSvc.SeedAdmin(cfg.AdminUser); err != nil {
+		log.Error("gagal membuat admin awal", "err", err)
+	} else if created {
+		path, werr := writeAdminPassword(cfg, pw)
+		if werr != nil {
+			log.Warn("admin default dibuat, tetapi file password gagal ditulis",
+				"user", cfg.AdminUser, "err", werr)
+		} else {
+			log.Warn("admin default dibuat — WAJIB ganti password saat login pertama",
+				"user", cfg.AdminUser, "file", path)
+		}
+	}
 
 	if err := database.SaveServerInfo(db,
 		system.Hostname(), system.OSVersion(), system.Kernel(), system.Arch(), version,
@@ -88,6 +127,7 @@ func main() {
 	// ---- komponen ----
 	hub := ws.NewHub(log)
 	handlers := api.New(db, hub, log, version, cfg.Interval, cfg.Retain)
+	handlers.Auth = authSvc
 	col := collector.New(cfg.DiskPath, log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -110,15 +150,40 @@ func main() {
 	r.Use(gin.Recovery(), requestLogger(log), securityHeaders())
 	r.MaxMultipartMemory = 1 << 20
 
-	r.GET("/", web.Index(version))
+	// ---- rute publik ----
+	r.GET("/login", handlers.LoginPage)
+	r.POST("/login", handlers.LoginSubmit)
+	r.POST("/logout", handlers.Logout)
+	r.GET("/password", handlers.PasswordPage)
+	r.POST("/password", handlers.PasswordSubmit)
 	r.GET("/static/*filepath", web.Static())
 	r.GET("/healthz", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok", "version": version})
 	})
-	r.GET("/api/summary", handlers.Summary)
-	r.GET("/api/history", handlers.History)
-	r.GET("/api/info", handlers.Info)
-	r.GET("/ws", handlers.WS)
+
+	// ---- rute terlindungi ----
+	auth := r.Group("/", handlers.RequireAuth, handlers.RequirePasswordChanged)
+	auth.GET("/", web.Index(version))
+	auth.GET("/api/summary", handlers.Summary)
+	auth.GET("/api/history", handlers.History)
+	auth.GET("/api/info", handlers.Info)
+	auth.GET("/ws", handlers.WS)
+
+	// Bersihkan sesi kedaluwarsa tiap jam.
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if n, err := database.PurgeExpiredSessions(db); err == nil && n > 0 {
+					log.Debug("sesi kedaluwarsa dibersihkan", "jumlah", n)
+				}
+			}
+		}
+	}()
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -162,8 +227,25 @@ func main() {
 	log.Info("shutdown selesai")
 }
 
-// ---- logger ----
+// writeAdminPassword menyimpan kredensial awal di samping database (0600)
+// agar bisa dibaca pemilik server tanpa tercetak di log.
+func writeAdminPassword(cfg *config.Config, password string) (string, error) {
+	dir := filepath.Dir(cfg.DBPath)
+	if dir == "" || dir == "." {
+		dir = "."
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "admin-password.txt")
+	content := "username: " + cfg.AdminUser + "\npassword: " + password + "\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
 
+// ---- logger ----
 func newLogger(level string) *slog.Logger {
 	var lv slog.Level
 	switch strings.ToLower(level) {
